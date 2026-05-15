@@ -1,0 +1,22 @@
+# Environment
+.env
+*.pyc
+__pycache__/
+*.egg-info/
+venv/
+.venv/
+env/
+
+# Runtime data
+app/uploads/
+app/outputs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo

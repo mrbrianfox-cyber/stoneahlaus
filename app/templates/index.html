@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AHL Non-QM Underwriting Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css"/>
+</head>
+<body>
+
+<!-- ── HEADER ─────────────────────────────────────────────────────────────── -->
+<header class="app-header">
+  <div class="header-inner">
+    <div class="header-brand">
+      <span class="brand-name">AHL Funding</span>
+      <span class="brand-tag">Non-QM Underwriting Engine</span>
+    </div>
+    <nav class="header-nav">
+      <button class="btn-text" onclick="resetAll()">New File</button>
+      <button class="btn-text" onclick="doLogout()">Sign Out</button>
+    </nav>
+  </div>
+</header>
+
+<!-- ── STEP INDICATOR ─────────────────────────────────────────────────────── -->
+<div class="steps-bar">
+  <div class="step active" id="step1-indicator">
+    <span class="step-num">1</span><span class="step-label">Upload Documents</span>
+  </div>
+  <div class="step-divider"></div>
+  <div class="step" id="step2-indicator">
+    <span class="step-num">2</span><span class="step-label">Review Loan Data</span>
+  </div>
+  <div class="step-divider"></div>
+  <div class="step" id="step3-indicator">
+    <span class="step-num">3</span><span class="step-label">Generate Approval</span>
+  </div>
+</div>
+
+<!-- ── MAIN CONTENT ───────────────────────────────────────────────────────── -->
+<main class="app-main">
+
+  <!-- STEP 1: UPLOAD -->
+  <section id="step1" class="step-panel active">
+    <div class="panel-header">
+      <h2>Upload Loan Documents</h2>
+      <p>Upload the borrower's loan package. The engine will automatically extract data from the 1003 / PUNTO XML, credit report, and supporting documents.</p>
+    </div>
+
+    <div class="upload-zone" id="uploadZone"
+         ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)">
+      <div class="upload-icon">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+      <p class="upload-label">Drag &amp; drop files here</p>
+      <p class="upload-sub">or</p>
+      <label class="btn-upload-trigger">
+        Browse Files
+        <input type="file" id="fileInput" multiple accept=".pdf,.xml,.docx,.xlsx,.txt" onchange="handleFileSelect(event)" style="display:none"/>
+      </label>
+      <p class="upload-types">Accepted: PDF, XML (MISMO/POINT), DOCX, XLSX, TXT &mdash; Max 50 MB each</p>
+    </div>
+
+    <!-- File list -->
+    <div id="fileList" class="file-list" style="display:none"></div>
+
+    <div class="step-actions">
+      <button class="btn-primary" id="btnExtract" onclick="runExtract()" disabled>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        Extract &amp; Analyze
+      </button>
+    </div>
+
+    <div id="uploadProgress" class="progress-block" style="display:none">
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <p id="progressLabel" class="progress-label">Uploading…</p>
+    </div>
+  </section>
+
+  <!-- STEP 2: REVIEW FORM -->
+  <section id="step2" class="step-panel" style="display:none">
+    <div class="panel-header">
+      <h2>Review &amp; Confirm Loan Data</h2>
+      <p>Verify the automatically extracted information below. Make any corrections before generating the approval.</p>
+    </div>
+
+    <form id="loanForm" onsubmit="return false">
+
+      <!-- Borrower Info -->
+      <div class="form-section">
+        <h3 class="form-section-title">Borrower Information</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Primary Borrower Name</label>
+            <input type="text" id="f_borrower_name" name="borrower_name" placeholder="First Last"/>
+          </div>
+          <div class="form-group">
+            <label>Co-Borrower Name</label>
+            <input type="text" id="f_coborrower_name" name="coborrower_name" placeholder="(if applicable)"/>
+          </div>
+          <div class="form-group">
+            <label>Qualifying FICO Score</label>
+            <input type="number" id="f_fico_score" name="fico_score" placeholder="720"/>
+          </div>
+          <div class="form-group">
+            <label>Credit Report Date</label>
+            <input type="text" id="f_credit_report_date" name="credit_report_date" placeholder="MM/DD/YYYY"/>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subject Property -->
+      <div class="form-section">
+        <h3 class="form-section-title">Subject Property</h3>
+        <div class="form-grid">
+          <div class="form-group span2">
+            <label>Property Address</label>
+            <input type="text" id="f_subject_property_address" name="subject_property_address" placeholder="123 Main St, City, CA 90210"/>
+          </div>
+          <div class="form-group">
+            <label>County</label>
+            <input type="text" id="f_subject_property_county" name="subject_property_county" placeholder="Los Angeles"/>
+          </div>
+          <div class="form-group">
+            <label>Occupancy</label>
+            <select id="f_occupancy" name="occupancy">
+              <option value="Investment Property">Investment Property</option>
+              <option value="Primary Residence">Primary Residence</option>
+              <option value="Second Home">Second Home</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Number of Units</label>
+            <select id="f_units" name="units">
+              <option value="1">1 Unit</option>
+              <option value="2">2 Units</option>
+              <option value="3">3 Units</option>
+              <option value="4">4 Units</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Appraised Value / Purchase Price</label>
+            <input type="text" id="f_appraised_value" name="appraised_value" placeholder="500000"/>
+          </div>
+        </div>
+      </div>
+
+      <!-- Loan Terms -->
+      <div class="form-section">
+        <h3 class="form-section-title">Loan Terms</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Loan Amount</label>
+            <input type="text" id="f_loan_amount" name="loan_amount" placeholder="400000"/>
+          </div>
+          <div class="form-group">
+            <label>LTV</label>
+            <input type="text" id="f_ltv" name="ltv" placeholder="80.00%"/>
+          </div>
+          <div class="form-group">
+            <label>Loan Purpose</label>
+            <select id="f_loan_purpose" name="loan_purpose">
+              <option value="Purchase">Purchase</option>
+              <option value="Rate/Term Refinance">Rate/Term Refinance</option>
+              <option value="Cash-Out Refinance">Cash-Out Refinance</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Interest Rate</label>
+            <input type="text" id="f_interest_rate" name="interest_rate" placeholder="7.250%"/>
+          </div>
+          <div class="form-group">
+            <label>Amortization Type</label>
+            <select id="f_amort_type" name="amort_type">
+              <option value="Fixed">Fixed</option>
+              <option value="ARM">ARM</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Loan Term (months)</label>
+            <input type="number" id="f_loan_term" name="loan_term" placeholder="360" value="360"/>
+          </div>
+          <div class="form-group">
+            <label>Interest Only?</label>
+            <select id="f_is_interest_only" name="is_interest_only">
+              <option value="false">No — Fully Amortizing</option>
+              <option value="true">Yes — Interest Only</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>IO Term (months, if IO)</label>
+            <input type="number" id="f_io_term" name="io_term" placeholder="120"/>
+          </div>
+        </div>
+      </div>
+
+      <!-- Program -->
+      <div class="form-section">
+        <h3 class="form-section-title">Program &amp; Documentation Type</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Program</label>
+            <select id="f_program" name="program">
+              <option value="DSCR">DSCR (Debt Service Coverage Ratio)</option>
+              <option value="Business Bank Statement">Business Bank Statement (24-Month)</option>
+              <option value="Personal Bank Statement">Personal Bank Statement (12-Month)</option>
+              <option value="Full Doc">Full Doc (W-2 / Tax Returns)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Documentation Type</label>
+            <select id="f_doc_type" name="doc_type">
+              <option value="DSCR">DSCR</option>
+              <option value="Business Bank Statement">Business Bank Statement</option>
+              <option value="Personal Bank Statement">Personal Bank Statement</option>
+              <option value="Full Doc">Full Doc</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Lien Position</label>
+            <select id="f_lien_position" name="lien_position">
+              <option value="First">First Lien</option>
+              <option value="Second">Second Lien</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- DSCR fields (shown conditionally) -->
+        <div id="dscrFields" class="conditional-fields">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Monthly Rental Income</label>
+              <input type="text" id="f_rental_income" name="rental_income" placeholder="3500"/>
+            </div>
+            <div class="form-group">
+              <label>DSCR Ratio (leave blank to auto-calculate)</label>
+              <input type="text" id="f_dscr_ratio" name="dscr_ratio" placeholder="1.25"/>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bank Statement fields (shown conditionally) -->
+        <div id="bankStmtFields" class="conditional-fields" style="display:none">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Monthly Income (Qualified)</label>
+              <input type="text" id="f_monthly_income" name="monthly_income" placeholder="10000"/>
+            </div>
+            <div class="form-group">
+              <label>Expense Factor Used</label>
+              <input type="text" id="f_expense_factor" name="expense_factor" placeholder="50%"/>
+            </div>
+            <div class="form-group">
+              <label>DTI Ratio</label>
+              <input type="text" id="f_dti_ratio" name="dti_ratio" placeholder="43.00%"/>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Assets -->
+      <div class="form-section">
+        <h3 class="form-section-title">Assets</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Down Payment Amount</label>
+            <input type="text" id="f_down_payment" name="down_payment" placeholder="100000"/>
+          </div>
+          <div class="form-group">
+            <label>Closing Costs (estimated)</label>
+            <input type="text" id="f_closing_costs" name="closing_costs" placeholder="8500"/>
+          </div>
+          <div class="form-group">
+            <label>Reserves Available</label>
+            <input type="text" id="f_reserves_amount" name="reserves_amount" placeholder="50000"/>
+          </div>
+          <div class="form-group">
+            <label>Reserve Months Required</label>
+            <input type="number" id="f_reserve_months" name="reserve_months" placeholder="6" value="6"/>
+          </div>
+          <div class="form-group">
+            <label>Cash-Out Amount (if applicable)</label>
+            <input type="text" id="f_cash_out_amount" name="cash_out_amount" placeholder="0"/>
+          </div>
+        </div>
+      </div>
+
+      <!-- Broker / LO Info -->
+      <div class="form-section">
+        <h3 class="form-section-title">Broker &amp; Loan Officer Information <span class="section-note">(from Section 9 of 1003)</span></h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Broker / Originator Company</label>
+            <input type="text" id="f_broker_company" name="broker_company" placeholder="RIA Lending Inc."/>
+          </div>
+          <div class="form-group">
+            <label>Broker NMLS #</label>
+            <input type="text" id="f_broker_nmls" name="broker_nmls" placeholder="1959430"/>
+          </div>
+          <div class="form-group">
+            <label>Loan Officer Full Name</label>
+            <input type="text" id="f_lo_name" name="lo_name" placeholder="Roland Gomez"/>
+          </div>
+          <div class="form-group">
+            <label>LO NMLS #</label>
+            <input type="text" id="f_lo_nmls" name="lo_nmls" placeholder="1234567"/>
+          </div>
+          <div class="form-group">
+            <label>LO Phone</label>
+            <input type="tel" id="f_lo_phone" name="lo_phone" placeholder="661-312-3277"/>
+          </div>
+          <div class="form-group">
+            <label>LO Email</label>
+            <input type="email" id="f_lo_email" name="lo_email" placeholder="lo@broker.com"/>
+          </div>
+        </div>
+      </div>
+
+      <!-- Approval Info -->
+      <div class="form-section">
+        <h3 class="form-section-title">Approval Details</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Approval Date</label>
+            <input type="text" id="f_approval_date" name="approval_date" placeholder="MM/DD/YYYY"/>
+          </div>
+          <div class="form-group">
+            <label>Expiration Date (30 days out)</label>
+            <input type="text" id="f_expiration_date" name="expiration_date" placeholder="MM/DD/YYYY"/>
+          </div>
+          <div class="form-group">
+            <label>Loan Number / File #</label>
+            <input type="text" id="f_loan_number" name="loan_number" placeholder="2024-001"/>
+          </div>
+          <div class="form-group">
+            <label>AHL Underwriter Name</label>
+            <input type="text" id="f_underwriter_name" name="underwriter_name" placeholder="AHL Underwriting Dept."/>
+          </div>
+        </div>
+      </div>
+
+    </form><!-- /loanForm -->
+
+    <div class="step-actions">
+      <button class="btn-secondary" onclick="goToStep(1)">← Back</button>
+      <button class="btn-primary" id="btnPreviewConditions" onclick="previewConditions()">
+        Preview Conditions
+      </button>
+      <button class="btn-primary btn-generate" id="btnGenerate" onclick="runGenerate()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        Generate Approval
+      </button>
+    </div>
+
+    <!-- Conditions Preview Panel -->
+    <div id="conditionsPreview" class="conditions-preview" style="display:none">
+      <h3>Conditions Preview</h3>
+      <div id="conditionsBody"></div>
+    </div>
+  </section>
+
+  <!-- STEP 3: RESULTS -->
+  <section id="step3" class="step-panel" style="display:none">
+    <div class="panel-header success-header">
+      <div class="success-icon">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="20 6 9 17 4 12"/>
+        </svg>
+      </div>
+      <h2>Approval Generated</h2>
+      <p id="step3Subtitle">Documents are ready for download.</p>
+    </div>
+
+    <!-- Summary card -->
+    <div class="summary-card" id="summaryCard"></div>
+
+    <!-- Download buttons -->
+    <div class="download-section">
+      <h3>Download Documents</h3>
+      <div class="download-buttons">
+        <a id="downloadDocx" href="#" class="btn-download docx-btn" download>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          Download Word (.docx)
+        </a>
+        <a id="downloadPdf" href="#" class="btn-download pdf-btn" download>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          Download PDF
+        </a>
+      </div>
+    </div>
+
+    <!-- Conditions summary -->
+    <div class="conditions-result" id="conditionsResult"></div>
+
+    <div class="step-actions">
+      <button class="btn-secondary" onclick="goToStep(2)">← Edit Data</button>
+      <button class="btn-primary" onclick="resetAll()">Start New File</button>
+    </div>
+  </section>
+
+</main><!-- /app-main -->
+
+<!-- TOAST -->
+<div id="toast" class="toast" style="display:none"></div>
+
+<!-- OVERLAY SPINNER -->
+<div id="overlay" class="overlay" style="display:none">
+  <div class="spinner-wrap">
+    <div class="spinner"></div>
+    <p id="overlayLabel">Processing…</p>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
